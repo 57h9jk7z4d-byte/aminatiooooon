@@ -1,0 +1,55 @@
+local CATALOG_ID = 222841386035460 -- Replace with your Catalog Asset ID or Bundle ID
+
+local AssetService = game:GetService("AssetService")
+local InsertService = game:GetService("InsertService")
+local StarterPack = game:GetService("StarterPack")
+
+local lines = {"-- Catalog ID: " .. tostring(CATALOG_ID)}
+
+local function extractAnimationsFromAsset(assetId, prefix)
+	local ok, model = pcall(function()
+		return InsertService:LoadAsset(assetId)
+	end)
+	if not ok or not model then return false end
+
+	local found = false
+	for _, obj in ipairs(model:GetDescendants()) do
+		if obj:IsA("Animation") then
+			local parentName = obj.Parent and obj.Parent.Name or ""
+			local label = prefix or (parentName ~= "" and parentName ~= "R15Anim" and (parentName .. " - " .. obj.Name) or obj.Name)
+			table.insert(lines, string.format('-- %s\nlocal %s = "%s"', label, label:gsub("[^%w_]", "_"), obj.AnimationId))
+			found = true
+		end
+	end
+	model:Destroy()
+	return found
+end
+
+-- 1. Check if the ID is a Bundle first
+local isBundle, bundleInfo = pcall(function()
+	return AssetService:GetBundleDetailsAsync(CATALOG_ID)
+end)
+
+if isBundle and bundleInfo and bundleInfo.Items then
+	table.insert(lines, "-- Bundle Name: " .. tostring(bundleInfo.Name))
+	for _, item in ipairs(bundleInfo.Items) do
+		if item.Type == "Asset" then
+			extractAnimationsFromAsset(item.Id, item.Name)
+		end
+	end
+else
+	-- 2. Otherwise treat it as a single Catalog Animation/Emote Asset ID
+	local success = extractAnimationsFromAsset(CATALOG_ID, nil)
+	if not success then
+		warn("Could not find any animations for ID: " .. tostring(CATALOG_ID))
+		return
+	end
+end
+
+-- 3. Create the Script inside StarterPack
+local newScript = Instance.new("Script")
+newScript.Name = tostring(CATALOG_ID)
+newScript.Source = table.concat(lines, "\n\n")
+newScript.Parent = StarterPack
+
+print("Created script '" .. newScript.Name .. "' in StarterPack with extracted Animation IDs!")
